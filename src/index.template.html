@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>مسار — قارئ نصوص ميسّر</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f5f1; --paper:#fff; --ink:#1b2624; --accent:#005d50; --focus:#781f00; --border:#61736c; }
+@media (prefers-color-scheme: dark) { :root { --bg:#151d1b; --paper:#1c2926; --ink:#f6f1e1; --accent:#9ce9d4; --focus:#ffb28c; --border:#9aaca6; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { font-family:system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); font-size:1.125rem; line-height:1.75; overflow-wrap:anywhere; }
+header, main, footer { max-inline-size:51rem; margin-inline:auto; padding:1rem; }
+header { padding-block-end:0; }
+h1,h2,h3,h4,h5,h6 { line-height:1.35; scroll-margin-block-start:1rem; }
+section, nav { padding:clamp(.75rem,3vw,1.4rem); margin-block:1rem; background:var(--paper); border:1px solid var(--border); border-radius:.6rem; }
+a { color:var(--accent); text-decoration-thickness:.12em; text-underline-offset:.18em; }
+.skip { position:absolute; inset-inline-start:1rem; inset-block-start:1rem; transform:translateY(-300%); background:var(--paper); padding:.6rem; z-index:2; }
+.skip:focus { transform:none; }
+:focus-visible, [tabindex="-1"]:focus { outline:.19rem solid var(--focus); outline-offset:.22rem; }
+label { display:block; font-weight:650; }
+input, select, textarea, button { font:inherit; color:inherit; background:var(--paper); border:1px solid var(--border); border-radius:.3rem; padding:.4rem .65rem; max-inline-size:100%; min-block-size:2.75rem; }
+input[type=text], textarea, select { inline-size:100%; }
+input[type=checkbox] { inline-size:1.2rem; min-block-size:0; block-size:1.2rem; vertical-align:middle; margin-inline-end:.45rem; }
+button { cursor:pointer; font-weight:650; }
+button.primary { background:var(--accent); color:var(--paper); border-color:var(--accent); }
+button:disabled { opacity:.68; cursor:default; }
+.fields > div, .row { margin-block:.8rem; }
+.actions { display:flex; gap:.5rem; flex-wrap:wrap; align-items:baseline; }
+#status { min-block-size:1.8em; margin-block:.4rem; }
+.page-body p, pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.page-body h2 { border-block-end:1px solid var(--border); padding-block-end:.45rem; }
+@media (forced-colors: active) { :focus-visible,[tabindex="-1"]:focus { outline-color:Highlight; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+<header>
+<h1>مسار</h1>
+<p>قارئ عربي للنصوص الطويلة. افتح نصًا، وانتقل بين صفحاته وعناوينه، أو نزّله كصفحة HTML منظمة للقراءة.</p>
+</header>
+<main id="main" tabindex="-1">
+<noscript><p>يحتاج فتح النصوص إلى تشغيل JavaScript في المتصفح.</p></noscript>
+<section aria-labelledby="input-heading">
+<h2 id="input-heading">فتح نص</h2>
+<form id="editor" class="fields">
+  <div><label for="source-file">اختر ملفًا نصيًا</label>
+  <input type="file" id="source-file" accept=".txt,.md,.markdown,text/plain,text/markdown" aria-describedby="file-help">
+  <p id="file-help">تُقبل ملفات TXT وMarkdown بترميز UTF-8. لا يدعم مسار ملفات Word أو PDF مباشرةً.</p></div>
+  <div><label for="document-title">عنوان النص، اختياري</label>
+  <input id="document-title" type="text" maxlength="160" dir="auto"></div>
+  <div><label for="document-language">لغة النص</label>
+  <select id="document-language"><option value="ar">العربية</option><option value="en">الإنجليزية</option><option value="fr">الفرنسية</option></select></div>
+  <div><label for="source">ألصق النص هنا أو عدّل النص المستورد</label>
+  <p id="syntax">لإضافة عنوان، ابدأ السطر بعلامة الشباك ثم مسافة. لبدء صفحة، اكتب في سطر مستقل مربعين مفتوحين، ثم كلمة «صفحة» ورقمها، ثم مربعين مغلقين. يمكنك أيضًا ترك النص كما هو.</p>
+  <textarea id="source" dir="auto" rows="9" spellcheck="false" aria-describedby="syntax"></textarea></div>
+  <div class="actions"><button class="primary" type="submit">افتح في القارئ</button><button id="example" type="button">جرّب درسًا قصيرًا</button></div>
+</form>
+</section>
+<p id="status" role="status"></p>
+<div id="reader" hidden>
+  <nav aria-labelledby="nav-heading">
+    <h2 id="nav-heading" tabindex="-1">التنقّل داخل النص</h2>
+    <p>في VoiceOver، يمكنك استخدام خيار Headings في الروتور، أو الانتقال مباشرةً من القوائم أدناه.</p>
+    <p id="counts"></p>
+    <form id="page-jump" class="fields">
+      <div><label for="page-choice">اختر صفحة</label><select id="page-choice"></select></div>
+      <button type="submit">انتقل إلى الصفحة</button>
+    </form>
+    <form id="heading-jump" class="fields" hidden>
+      <div><label for="heading-choice">اختر عنوانًا</label><select id="heading-choice"></select></div>
+      <button type="submit">انتقل إلى العنوان</button>
+    </form>
+    <p class="actions"><button id="previous" type="button">الصفحة السابقة</button><button id="next" type="button">الصفحة التالية</button></p>
+    <p><a href="#reading-title" id="reading-link">انتقل إلى بداية القراءة</a></p>
+  </nav>
+  <article id="document" aria-labelledby="reading-title">
+    <h2 id="reading-title" tabindex="-1" dir="auto"></h2>
+    <div class="page-body" id="content"></div>
+  </article>
+  <section aria-labelledby="options-heading">
+    <h2 id="options-heading">التنزيل والاستئناف</h2>
+    <p>لا تُرسل الأداة النص إلى أي خادم. الحفظ أدناه اختياري، ويحتفظ بنص واحد وموضعه في هذا المتصفح.</p>
+    <label><input id="remember" type="checkbox"> احفظ هذا النص وموضعي على هذا الجهاز</label>
+    <div class="actions row">
+      <button id="resume" type="button" hidden>تابع من الموضع المحفوظ</button>
+      <button id="download" type="button">نزّل نسخة HTML للقراءة</button>
+      <button id="forget" type="button" hidden>احذف النص المحفوظ من هذا المتصفح</button>
+    </div>
+  </section>
+</div>
+</main>
+<footer><p>مسار — يعمل دون حساب، والنص يبقى على جهازك.</p></footer>
+<script>
+/* BUILD:SCRIPT */
+</script>
+</body>
+</html>
