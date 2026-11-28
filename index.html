@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>مسار — قارئ نصوص ميسّر</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f5f1; --paper:#fff; --ink:#1b2624; --accent:#005d50; --focus:#781f00; --border:#61736c; }
+@media (prefers-color-scheme: dark) { :root { --bg:#151d1b; --paper:#1c2926; --ink:#f6f1e1; --accent:#9ce9d4; --focus:#ffb28c; --border:#9aaca6; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { font-family:system-ui,sans-serif; margin:0; background:var(--bg); color:var(--ink); font-size:1.125rem; line-height:1.75; overflow-wrap:anywhere; }
+header, main, footer { max-inline-size:51rem; margin-inline:auto; padding:1rem; }
+header { padding-block-end:0; }
+h1,h2,h3,h4,h5,h6 { line-height:1.35; scroll-margin-block-start:1rem; }
+section, nav { padding:clamp(.75rem,3vw,1.4rem); margin-block:1rem; background:var(--paper); border:1px solid var(--border); border-radius:.6rem; }
+a { color:var(--accent); text-decoration-thickness:.12em; text-underline-offset:.18em; }
+.skip { position:absolute; inset-inline-start:1rem; inset-block-start:1rem; transform:translateY(-300%); background:var(--paper); padding:.6rem; z-index:2; }
+.skip:focus { transform:none; }
+:focus-visible, [tabindex="-1"]:focus { outline:.19rem solid var(--focus); outline-offset:.22rem; }
+label { display:block; font-weight:650; }
+input, select, textarea, button { font:inherit; color:inherit; background:var(--paper); border:1px solid var(--border); border-radius:.3rem; padding:.4rem .65rem; max-inline-size:100%; min-block-size:2.75rem; }
+input[type=text], textarea, select { inline-size:100%; }
+input[type=checkbox] { inline-size:1.2rem; min-block-size:0; block-size:1.2rem; vertical-align:middle; margin-inline-end:.45rem; }
+button { cursor:pointer; font-weight:650; }
+button.primary { background:var(--accent); color:var(--paper); border-color:var(--accent); }
+button:disabled { opacity:.68; cursor:default; }
+.fields > div, .row { margin-block:.8rem; }
+.actions { display:flex; gap:.5rem; flex-wrap:wrap; align-items:baseline; }
+#status { min-block-size:1.8em; margin-block:.4rem; }
+.page-body p, pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.page-body h2 { border-block-end:1px solid var(--border); padding-block-end:.45rem; }
+@media (forced-colors: active) { :focus-visible,[tabindex="-1"]:focus { outline-color:Highlight; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+<header>
+<h1>مسار</h1>
+<p>قارئ عربي للنصوص الطويلة. افتح نصًا، وانتقل بين صفحاته وعناوينه، أو نزّله كصفحة HTML منظمة للقراءة.</p>
+</header>
+<main id="main" tabindex="-1">
+<noscript><p>يحتاج فتح النصوص إلى تشغيل JavaScript في المتصفح.</p></noscript>
+<section aria-labelledby="input-heading">
+<h2 id="input-heading">فتح نص</h2>
+<form id="editor" class="fields">
+  <div><label for="source-file">اختر ملفًا نصيًا</label>
+  <input type="file" id="source-file" accept=".txt,.md,.markdown,text/plain,text/markdown" aria-describedby="file-help">
+  <p id="file-help">تُقبل ملفات TXT وMarkdown بترميز UTF-8. لا يدعم مسار ملفات Word أو PDF مباشرةً.</p></div>
+  <div><label for="document-title">عنوان النص، اختياري</label>
+  <input id="document-title" type="text" maxlength="160" dir="auto"></div>
+  <div><label for="document-language">لغة النص</label>
+  <select id="document-language"><option value="ar">العربية</option><option value="en">الإنجليزية</option><option value="fr">الفرنسية</option></select></div>
+  <div><label for="source">ألصق النص هنا أو عدّل النص المستورد</label>
+  <p id="syntax">لإضافة عنوان، ابدأ السطر بعلامة الشباك ثم مسافة. لبدء صفحة، اكتب في سطر مستقل مربعين مفتوحين، ثم كلمة «صفحة» ورقمها، ثم مربعين مغلقين. يمكنك أيضًا ترك النص كما هو.</p>
+  <textarea id="source" dir="auto" rows="9" spellcheck="false" aria-describedby="syntax"></textarea></div>
+  <div class="actions"><button class="primary" type="submit">افتح في القارئ</button><button id="example" type="button">جرّب درسًا قصيرًا</button></div>
+</form>
+</section>
+<p id="status" role="status"></p>
+<div id="reader" hidden>
+  <nav aria-labelledby="nav-heading">
+    <h2 id="nav-heading" tabindex="-1">التنقّل داخل النص</h2>
+    <p>في VoiceOver، يمكنك استخدام خيار Headings في الروتور، أو الانتقال مباشرةً من القوائم أدناه.</p>
+    <p id="counts"></p>
+    <form id="page-jump" class="fields">
+      <div><label for="page-choice">اختر صفحة</label><select id="page-choice"></select></div>
+      <button type="submit">انتقل إلى الصفحة</button>
+    </form>
+    <form id="heading-jump" class="fields" hidden>
+      <div><label for="heading-choice">اختر عنوانًا</label><select id="heading-choice"></select></div>
+      <button type="submit">انتقل إلى العنوان</button>
+    </form>
+    <p class="actions"><button id="previous" type="button">الصفحة السابقة</button><button id="next" type="button">الصفحة التالية</button></p>
+    <p><a href="#reading-title" id="reading-link">انتقل إلى بداية القراءة</a></p>
+  </nav>
+  <article id="document" aria-labelledby="reading-title">
+    <h2 id="reading-title" tabindex="-1" dir="auto"></h2>
+    <div class="page-body" id="content"></div>
+  </article>
+  <section aria-labelledby="options-heading">
+    <h2 id="options-heading">التنزيل والاستئناف</h2>
+    <p>لا تُرسل الأداة النص إلى أي خادم. الحفظ أدناه اختياري، ويحتفظ بنص واحد وموضعه في هذا المتصفح.</p>
+    <label><input id="remember" type="checkbox"> احفظ هذا النص وموضعي على هذا الجهاز</label>
+    <div class="actions row">
+      <button id="resume" type="button" hidden>تابع من الموضع المحفوظ</button>
+      <button id="download" type="button">نزّل نسخة HTML للقراءة</button>
+      <button id="forget" type="button" hidden>احذف النص المحفوظ من هذا المتصفح</button>
+    </div>
+  </section>
+</div>
+</main>
+<footer><p>مسار — يعمل دون حساب، والنص يبقى على جهازك.</p></footer>
+<script>
+const SPACE = /[\p{Zs}\t]+/gu;
+const PAGE = /^\[\[(?:page|صفحة)(?:\s+(.+?))?\]\]$/iu;
+const HEADING = /^(#{1,6})[\t ]+(.+?)\s*$/u;
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+
+function parseDocument(source) {
+  const pages = [];
+  let page = { label: '', blocks: [] };
+  let paragraph = [];
+  let fence = null;
+  let code = [];
+  const flush = () => {
+    if (paragraph.length) {
+      page.blocks.push({ type: 'paragraph', text: paragraph.join('\n') });
+      paragraph = [];
+    }
+  };
+  const flushCode = () => {
+    page.blocks.push({ type: 'code', text: code.join('\n') });
+    code = [];
+    fence = null;
+  };
+  const finish = () => {
+    flush();
+    if (page.blocks.length) pages.push(page);
+  };
+  const lines = source.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n').split(/(\f|\n)/u);
+  for (let i = 0; i < lines.length; i += 2) {
+    const raw = lines[i];
+    const line = raw.trim();
+    const separator = lines[i + 1];
+    const matchFence = FENCE.exec(raw);
+    if (fence) {
+      if (matchFence && matchFence[1][0] === fence[0] &&
+          matchFence[1].length >= fence.length && !matchFence[2].trim()) flushCode();
+      else code.push(raw + (separator === '\f' ? '\f' : ''));
+    } else {
+      const pageMatch = PAGE.exec(line);
+      const heading = HEADING.exec(line);
+      if (pageMatch) {
+        finish();
+        page = { label: (pageMatch[1] ?? '').replace(SPACE, ' ').trim(), blocks: [] };
+      } else if (matchFence) {
+        flush();
+        fence = matchFence[1];
+      } else if (heading) {
+        flush();
+        const headingText = heading[2].replace(/[\t ]+#+$/u, '').trim();
+        page.blocks.push({ type: 'heading', level: heading[1].length, text: headingText || heading[2] });
+      } else if (!line) {
+        flush();
+      } else {
+        paragraph.push(raw.trimEnd());
+      }
+      if (separator === '\f' && !fence) { finish(); page = { label: '', blocks: [] }; }
+    }
+  }
+  if (fence) flushCode();
+  finish();
+  return pages.map((item, pageIndex) => {
+    const parents = [];
+    return {
+      label: item.label, id: 'page-' + (pageIndex + 1),
+      blocks: item.blocks.map((block, blockIndex) => {
+        if (block.type !== 'heading') return block;
+        while (parents.length && parents.at(-1) >= block.level) parents.pop();
+        parents.push(block.level);
+        return { ...block, depth: Math.min(2 + parents.length, 6), id: 'heading-' + (pageIndex + 1) + '-' + (blockIndex + 1) };
+      })
+    };
+  });
+}
+
+'use strict';
+const byId = (id) => document.getElementById(id);
+const input = {
+  title: byId('document-title'), source: byId('source'), language: byId('document-language'),
+  file: byId('source-file')
+};
+const ui = {
+  reader: byId('reader'), status: byId('status'), title: byId('reading-title'), content: byId('content'),
+  page: byId('page-choice'), heading: byId('heading-choice'), headingJump: byId('heading-jump'),
+  prev: byId('previous'), next: byId('next'), remember: byId('remember'), resume: byId('resume'), forget: byId('forget')
+};
+const LANG = {ar: 'rtl', en: 'ltr', fr: 'ltr'};
+const STORE = 'masar-reader-v1';
+const LIMIT = 1024 * 1024;
+const format = new Intl.NumberFormat('ar', { numberingSystem: 'arab', useGrouping: false });
+let current, position, saved;
+let storageAvailable = true;
+let fileRequest = 0;
+
+function element(tag, value) {
+  const node = document.createElement(tag);
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+function announce(message) { ui.status.textContent = message; }
+function readStorage() {
+  try {
+    const value = JSON.parse(localStorage.getItem(STORE) ?? 'null');
+    if (value && typeof value.source === 'string' && value.source.length <= LIMIT &&
+        typeof value.title === 'string' && typeof value.target === 'string' && Object.hasOwn(LANG, value.language)) return value;
+  } catch { /* Invalid or unavailable storage does not prevent reading. */ }
+  return null;
+}
+function matches(reader, snapshot) {
+  return Boolean(reader && snapshot && reader.source === snapshot.source &&
+    reader.title === snapshot.title && reader.language === snapshot.language);
+}
+function persist() {
+  if (!ui.remember.checked || !current || !storageAvailable) return;
+  try {
+    const snapshot = {source: current.source, title: current.title, language: current.language, target: position.target};
+    localStorage.setItem(STORE, JSON.stringify(snapshot));
+    saved = snapshot;
+    ui.forget.hidden = false;
+    ui.resume.hidden = !position.target;
+  } catch {
+    storageAvailable = false;
+    ui.remember.checked = false;
+    announce('تعذّر الحفظ في هذا المتصفح. يمكنك متابعة القراءة وتنزيل النص.');
+  }
+}
+function pageLabel(page, index) { return page.label ? 'صفحة ' + page.label : 'الصفحة ' + format.format(index + 1); }
+function textHeading(tag, id, value) {
+  const node = element(tag, value);
+  node.id = id;
+  node.tabIndex = -1;
+  return node;
+}
+
+function render({source, title, language}, {focus = true, restore = false} = {}) {
+  if (source.length > LIMIT || (source.match(/[\n\f]/gu)?.length ?? 0) > 10000) {
+    announce('النص أكبر من الحد المدعوم. افتح جزءًا أقصر من النص.');
+    input.source.focus();
+    return;
+  }
+  const pages = parseDocument(source);
+  if (!pages.length) {
+    announce('أضف نصًا أولًا، أو جرّب الدرس القصير.');
+    input.source.focus();
+    return;
+  }
+  const targets = new Map();
+  const headingCount = pages.reduce((sum, page) => sum + page.blocks.filter(block => block.type === 'heading').length, 0);
+  const displayTitle = title || 'نص بلا عنوان';
+  ui.title.textContent = displayTitle;
+  if (title) ui.title.lang = language;
+  else ui.title.removeAttribute('lang');
+  ui.content.replaceChildren();
+  ui.page.replaceChildren();
+  ui.heading.replaceChildren(new Option('اختر عنوانًا', ''));
+  ui.headingJump.hidden = headingCount === 0;
+  byId('counts').textContent = 'الصفحات: ' + format.format(pages.length) + '، العناوين داخل النص: ' + format.format(headingCount) + '.';
+  const fragment = document.createDocumentFragment();
+  for (const [index, page] of pages.entries()) {
+    const label = pageLabel(page, index);
+    const heading = textHeading('h2', page.id, label);
+    heading.dir = 'auto';
+    const body = element('div');
+    body.lang = language;
+    body.dir = LANG[language];
+    targets.set(page.id, {node: heading, page: index, heading: false});
+    ui.page.add(new Option(label, page.id));
+    const group = element('optgroup');
+    group.label = label;
+    for (const block of page.blocks) {
+      if (block.type === 'heading') {
+        const node = textHeading('h' + block.depth, block.id, block.text);
+        node.dir = 'auto';
+        targets.set(block.id, {node, page: index, heading: true});
+        const option = new Option(block.text, block.id);
+        option.lang = language;
+        group.append(option);
+        body.append(node);
+      } else if (block.type === 'code') {
+        const pre = element('pre');
+        pre.dir = 'auto';
+        pre.append(element('code', block.text));
+        body.append(pre);
+      } else {
+        const para = element('p', block.text);
+        para.dir = 'auto';
+        body.append(para);
+      }
+    }
+    if (group.children.length) ui.heading.append(group);
+    const returnLink = element('a', 'عودة إلى أدوات التنقّل');
+    returnLink.href = '#nav-heading';
+    returnLink.dataset.navReturn = '';
+    const returnLine = element('p');
+    returnLine.className = 'reading-controls';
+    returnLine.append(returnLink);
+    fragment.append(heading, body, returnLine);
+  }
+  ui.content.append(fragment);
+  current = {source, title, language, displayTitle, pages, targets};
+  const retained = matches(current, saved);
+  ui.remember.checked = retained;
+  ui.forget.hidden = !saved;
+  ui.resume.hidden = !retained || !targets.has(saved?.target);
+  position = {page: 0, target: ''};
+  syncNavigation();
+  ui.reader.hidden = false;
+  if (restore) announce(ui.resume.hidden ? 'استعدنا آخر نص محفوظ.' : 'استعدنا آخر نص محفوظ. زر «تابع من الموضع المحفوظ» يعيدك إلى موضعك.');
+  else announce('');
+  if (focus) ui.title.focus();
+}
+
+function syncNavigation() {
+  ui.page.value = current.pages[position.page].id;
+  ui.heading.value = current.targets.get(position.target)?.heading ? position.target : '';
+  ui.prev.disabled = position.page === 0;
+  ui.next.disabled = position.page === current.pages.length - 1;
+}
+function goTo(id) {
+  const target = current?.targets.get(id);
+  if (!target) return;
+  position = {page: target.page, target: id};
+  syncNavigation();
+  target.node.focus();
+  persist();
+}
+function goRelative(delta) {
+  const page = current?.pages[position.page + delta];
+  if (page) goTo(page.id);
+}
+
+byId('editor').addEventListener('submit', event => {
+  event.preventDefault();
+  render({source: input.source.value, title: input.title.value.trim(), language: input.language.value});
+});
+input.file.addEventListener('change', async () => {
+  const request = ++fileRequest;
+  const file = input.file.files?.[0];
+  if (!file) return;
+  // Clear the chooser so a corrected file with the same name can be opened again.
+  input.file.value = '';
+  if (!/\.(?:txt|md|markdown)$/iu.test(file.name) || file.size > LIMIT) {
+    announce('اختر ملف TXT أو Markdown حجمه واحد ميغابايت أو أقل.');
+    return;
+  }
+  const before = input.source.value;
+  try {
+    const buffer = await file.arrayBuffer();
+    if (request !== fileRequest) return;
+    const source = new TextDecoder('utf-8', {fatal: true}).decode(buffer);
+    if (source.includes('\0')) throw new Error('Unsupported text encoding');
+    if (before !== input.source.value) {
+      announce('تغيّر النص أثناء فتح الملف. اختر الملف مرة أخرى لاستيراده.');
+      return;
+    }
+    input.source.value = source;
+    input.title.value = file.name.replace(/\.(?:txt|md|markdown)$/iu, '').slice(0, 160);
+    announce('تم استيراد الملف. اضغط «افتح في القارئ» عند الانتهاء من المراجعة.');
+  } catch {
+    if (request === fileRequest) announce('تعذّرت قراءة الملف. احفظه كنص بترميز UTF-8 ثم أعد فتحه.');
+  }
+});
+byId('page-jump').addEventListener('submit', event => { event.preventDefault(); goTo(ui.page.value); });
+ui.headingJump.addEventListener('submit', event => {
+  event.preventDefault();
+  if (ui.heading.value) goTo(ui.heading.value);
+  else { announce('اختر عنوانًا أولًا.'); ui.heading.focus(); }
+});
+ui.prev.addEventListener('click', () => goRelative(-1));
+ui.next.addEventListener('click', () => goRelative(1));
+ui.resume.addEventListener('click', () => { if (matches(current, saved)) goTo(saved.target); });
+byId('reading-link').addEventListener('click', event => { event.preventDefault(); ui.title.focus(); });
+ui.content.addEventListener('click', event => {
+  if (event.target.matches('[data-nav-return]')) { event.preventDefault(); byId('nav-heading').focus(); }
+});
+function forgetSaved() {
+  const returnFocus = document.activeElement === ui.forget;
+  try {
+    localStorage.removeItem(STORE);
+    saved = null;
+    ui.remember.checked = false;
+    ui.resume.hidden = true;
+    ui.forget.hidden = true;
+    if (returnFocus) ui.remember.focus();
+    announce('حُذف النص والموضع المحفوظان من هذا المتصفح.');
+  } catch {
+    ui.remember.checked = Boolean(matches(current, saved));
+    announce('تعذّر حذف النسخة المحفوظة من داخل الأداة.');
+  }
+}
+ui.forget.addEventListener('click', forgetSaved);
+ui.remember.addEventListener('change', () => {
+  if (ui.remember.checked) {
+    storageAvailable = true;
+    persist();
+    if (ui.remember.checked) announce('تم حفظ النص. يتحدّث الموضع عند استخدام أزرار التنقّل في مسار.');
+    return;
+  }
+  forgetSaved();
+});
+
+function exportDocument() {
+  const doc = document.implementation.createHTMLDocument(current.displayTitle);
+  doc.documentElement.lang = 'ar';
+  doc.documentElement.dir = 'rtl';
+  const meta = doc.createElement('meta');
+  meta.setAttribute('charset', 'utf-8');
+  doc.head.prepend(meta);
+  const viewport = doc.createElement('meta');
+  viewport.name = 'viewport';
+  viewport.content = 'width=device-width, initial-scale=1';
+  doc.head.append(viewport);
+  const privacy = doc.createElement('meta');
+  privacy.httpEquiv = 'Content-Security-Policy';
+  privacy.content = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+  doc.head.append(privacy);
+  const style = doc.createElement('style');
+  style.textContent = ':root{color-scheme:light dark}body{font:1.125rem/1.8 system-ui,sans-serif;max-inline-size:46rem;margin:auto;padding:1rem;overflow-wrap:anywhere}p,pre{white-space:pre-wrap}a:focus-visible,[tabindex="-1"]:focus{outline:3px solid currentColor;outline-offset:3px}';
+  doc.head.append(style);
+  const main = doc.createElement('main');
+  const heading = doc.createElement('h1');
+  heading.textContent = current.displayTitle;
+  heading.dir = 'auto';
+  if (current.title) heading.lang = current.language;
+  const nav = doc.createElement('nav');
+  nav.setAttribute('aria-label', 'فهرس الصفحات والعناوين');
+  const list = doc.createElement('ul');
+  function link(text, id, language) {
+    const item = doc.createElement('li');
+    const anchor = doc.createElement('a');
+    anchor.href = '#' + id;
+    anchor.textContent = text;
+    if (language) anchor.lang = language;
+    item.append(anchor);
+    return item;
+  }
+  current.pages.forEach((page, index) => {
+    const item = link(pageLabel(page, index), page.id);
+    const titles = page.blocks.filter(block => block.type === 'heading');
+    if (titles.length) {
+      const nested = doc.createElement('ul');
+      for (const title of titles) nested.append(link(title.text, title.id, current.language));
+      item.append(nested);
+    }
+    list.append(item);
+  });
+  nav.append(list);
+  const exported = doc.importNode(ui.content, true);
+  exported.removeAttribute('id');
+  exported.querySelectorAll('.reading-controls').forEach(node => node.remove());
+  main.append(heading, nav, exported);
+  doc.body.append(main);
+  const file = new Blob(['<!doctype html>\n' + doc.documentElement.outerHTML], {type: 'text/html;charset=utf-8'});
+  const url = URL.createObjectURL(file);
+  const download = element('a');
+  download.href = url;
+  download.download = 'masar-reading.html';
+  document.body.append(download);
+  download.click();
+  download.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  announce('تم تجهيز نسخة HTML فيها فهرس وعناوين حقيقية.');
+}
+byId('download').addEventListener('click', exportDocument);
+
+byId('example').addEventListener('click', () => {
+  render({
+    title: 'درس قصير في الفلسفة',
+    language: 'ar',
+    source: `[[صفحة ١]]
+# الفرق بين الرأي والمعرفة
+
+قد يقول لك شخص إن الطريق مزدحم، فتصدّقه بناءً على خبرته. لكن الرأي يصير أقوى حين تعرف كيف توصّل إليه: هل عبر الطريق قبل دقائق، أم يكرّر ما سمعه أمس؟
+
+## سؤال للمراجعة
+
+لو صادف أن توقّع شخص الازدحام بلا دليل وكان توقّعه صحيحًا، فهل يكفي ذلك لنقول إنه كان يعرف؟
+
+[[صفحة ٢]]
+# الشكّ بوصفه أداة
+
+يمكن للشكّ أن يساعدك على التمييز بين الحجة القوية والحجة الضعيفة. اسأل: ما الذي لو عرفته قد يدفعني إلى تغيير رأيي؟
+
+## تمرين
+
+اختر رأيًا شائعًا في محيطك. اكتب دليلًا يؤيده، وحدّد معلومة واحدة قد تدفعك إلى مراجعته.`
+  });
+});
+saved = readStorage();
+if (saved) {
+  input.source.value = saved.source;
+  input.title.value = saved.title;
+  input.language.value = saved.language;
+  render(saved, {focus:false, restore:true});
+}
+
+</script>
+</body>
+</html>

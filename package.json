@@ -1,0 +1,12 @@
+{
+  "name": "masar-reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node src/build.mjs",
+    "check": "node src/build.mjs --check",
+    "test": "node --test test/reader.test.mjs"
+  },
+  "engines": { "node": ">=22" }
+}
